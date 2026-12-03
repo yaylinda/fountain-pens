@@ -30,8 +30,10 @@ import {
   needsRefillOrEmpty,
   penDescription,
   penLabel,
+  realInkIds,
   type Collection,
 } from "../lib/collection";
+import type { Ink, Pen } from "../models/types";
 import { getInkReference } from "../lib/inkReference";
 import { Action, Muted } from "./ui";
 
@@ -42,8 +44,12 @@ export function CollectionView({
   onRefill,
   onHistory,
   detailId,
+  inkedOnly = false,
+  onInkedOnlyChange,
 }: {
   detailId?: string;
+  inkedOnly?: boolean;
+  onInkedOnlyChange?: (enabled: boolean) => void;
   onRefill: (penId: string) => void;
   onHistory: (entry: JournalEntry) => void;
   kind: "pens" | "inks";
@@ -55,38 +61,74 @@ export function CollectionView({
   const [showAllBrands, setShowAllBrands] = useState(false);
   const [selected, setSelected] = useState(detailId || "");
   const [includeArchived, setIncludeArchived] = useState(false);
-  const [inUse, setInUse] = useState(false);
+  const [inksInUse, setInksInUse] = useState(false);
   const [needsInk, setNeedsInk] = useState(false);
+  const inUse = kind === "pens" ? inkedOnly : inksInUse;
+  const setInUse = kind === "pens" ? onInkedOnlyChange : setInksInUse;
   const inUsePenIds = new Set(model.inked.map((pen) => pen.id));
-  // Counts ignore search and status filters so choosing a filter never moves its target.
+  const available = (item: Pen | Ink) => includeArchived || !item.archived;
+  const matchesPenStatus = (pen: Pen) =>
+    (!inkedOnly || inUsePenIds.has(pen.id)) &&
+    (!needsInk || needsRefillOrEmpty(pen, model.latest.get(pen.id)));
+  const currentFill = (penId: string): Ink[] => {
+    const fill = model.latest.get(penId);
+    return fill
+      ? realInkIds(fill).flatMap((id) => {
+          const ink = model.inkById.get(id);
+          return ink ? [ink] : [];
+        })
+      : [];
+  };
+  // Pen counts reflect the selected statuses, not search or brand selection.
   const brandCounts = new Map<string, number>();
-  for (const item of kind === "pens" ? collection.pens : collection.inks) {
-    if (includeArchived || !item.archived)
-      brandCounts.set(item.brand, (brandCounts.get(item.brand) || 0) + 1);
-  }
+  const brandItems = kind === "pens"
+    ? collection.pens.filter((pen) => available(pen) && matchesPenStatus(pen))
+    : collection.inks.filter(available);
+  for (const item of brandItems)
+    brandCounts.set(item.brand, (brandCounts.get(item.brand) || 0) + 1);
+  if (brand && !brandCounts.has(brand)) brandCounts.set(brand, 0);
   const brands = [...brandCounts.keys()].sort(
     (a, b) => brandCounts.get(b)! - brandCounts.get(a)! || a.localeCompare(b),
   );
   const visibleBrands = showAllBrands
     ? brands
     : brands.filter((name, index) => index < 5 || name === brand);
+  const canExpandBrands = showAllBrands
+    ? brands.length > 5
+    : brands.length > visibleBrands.length;
   const resetFilters = () => {
     setQuery("");
     setBrand("");
+    setShowAllBrands(false);
     setIncludeArchived(false);
-    setInUse(false);
+    setInUse?.(false);
     setNeedsInk(false);
     setSelected("");
   };
+  const clearFiltersButton = (
+    <button
+      type="button"
+      className="filter-reset"
+      disabled={!(brand || query || includeArchived || inUse || needsInk)}
+      onClick={resetFilters}
+    >
+      Clear filters
+    </button>
+  );
   const pens = [...collection.pens]
     .sort(byPenName)
     .filter(
       (p) =>
-        (includeArchived || !p.archived) &&
+        available(p) &&
         (!brand || p.brand === brand) &&
-        (!inUse || inUsePenIds.has(p.id)) &&
-        (!needsInk || needsRefillOrEmpty(p, model.latest.get(p.id))) &&
-        matches(query, penLabel(p), penDescription(p), p.details),
+        matchesPenStatus(p) &&
+        matches(
+          query,
+          penLabel(p),
+          penDescription(p),
+          p.details,
+          ...currentFill(p.id).map(inkLabel),
+        ),
     );
   const inks = [...collection.inks]
     .sort((a, b) => inkLabel(a).localeCompare(inkLabel(b)))
@@ -126,70 +168,25 @@ export function CollectionView({
             }}
             placeholder={
               kind === "pens"
-                ? "Brand, model, color or nib…"
+                ? "Brand, model, nib or current ink…"
                 : "Brand, ink or collection…"
             }
           />
           <div
-            className="brand-filter"
+            className="current-use-filter"
             role="group"
-            aria-label="Filter by brand"
+            aria-label="Filter by status"
           >
-            <div className="brand-chips" id={`brands-${kind}`}>
-              {visibleBrands.map((name) => (
-                <button
-                  type="button"
-                  className="brand-chip"
-                  key={name}
-                  role="checkbox"
-                  aria-checked={brand === name}
-                  onClick={() => {
-                    setBrand(name === brand ? "" : name);
-                    setSelected("");
-                  }}
-                >
-                  <span className="brand-check" aria-hidden="true">
-                    <Icon name="check" />
-                  </span>
-                  {name}
-                </button>
-              ))}
-            </div>
-            <div className="brand-filter-tools">
-              {brands.length > 5 && (
-                <button
-                  type="button"
-                  className="brand-expand"
-                  aria-expanded={showAllBrands}
-                  aria-controls={`brands-${kind}`}
-                  onClick={() => setShowAllBrands(!showAllBrands)}
-                >
-                  {showAllBrands
-                    ? "Fewer brands"
-                    : `More brands (${brands.length - visibleBrands.length})`}
-                </button>
-              )}
-              <button
-                type="button"
-                className="filter-reset"
-                disabled={!(brand || query || includeArchived || inUse || needsInk)}
-                onClick={resetFilters}
-              >
-                Clear filters
-              </button>
-            </div>
-          </div>
-          <div className="current-use-filter">
             <button
               type="button"
               className="in-use-toggle"
               aria-pressed={inUse}
               onClick={() => {
-                setInUse(!inUse);
+                setInUse?.(!inUse);
                 setSelected("");
               }}
             >
-              <Icon name="ink" /> In use
+              <Icon name="ink" /> {kind === "pens" ? "Currently inked" : "In use"}
               <span className="toggle-track" aria-hidden="true">
                 <span />
               </span>
@@ -211,6 +208,54 @@ export function CollectionView({
               </button>
             )}
           </div>
+          <div
+            className="brand-filter"
+            role="group"
+            aria-label="Filter by brand"
+          >
+            <div className="brand-chips" id={`brands-${kind}`}>
+              {visibleBrands.map((name) => (
+                <button
+                  type="button"
+                  className="brand-chip"
+                  key={name}
+                  role="checkbox"
+                  aria-checked={brand === name}
+                  aria-description={kind === "pens" ? `${brandCounts.get(name)} matching pens` : undefined}
+                  onClick={() => {
+                    setBrand(name === brand ? "" : name);
+                    setSelected("");
+                  }}
+                >
+                  <span className="brand-check" aria-hidden="true">
+                    <Icon name="check" />
+                  </span>
+                  {name}
+                  {kind === "pens" && (
+                    <span className="brand-count" aria-hidden="true">
+                      {brandCounts.get(name)}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+            {canExpandBrands && (
+              <div className="brand-filter-tools">
+                <button
+                  type="button"
+                  className="brand-expand"
+                  aria-expanded={showAllBrands}
+                  aria-controls={`brands-${kind}`}
+                  onClick={() => setShowAllBrands(!showAllBrands)}
+                >
+                  {showAllBrands
+                    ? "Fewer brands"
+                    : `More brands (${brands.length - visibleBrands.length})`}
+                </button>
+                {clearFiltersButton}
+              </div>
+            )}
+          </div>
           <XStack
             className="collection-filter-summary"
             justifyContent="space-between"
@@ -221,6 +266,7 @@ export function CollectionView({
             <Muted role="status">
               {resultCount} {resultCount === 1 ? kind.slice(0, -1) : kind} shown
             </Muted>
+            {!canExpandBrands && clearFiltersButton}
             <label className="archive-filter">
               <input
                 type="checkbox"
@@ -235,27 +281,47 @@ export function CollectionView({
           </XStack>
           <div className="collection-list">
             {kind === "pens"
-              ? pens.map((p) => (
-                  <Action
-                    className="collection-row"
-                    key={p.id}
-                    aria-pressed={selected === p.id}
-                    onPress={() => setSelected(p.id)}
-                  >
-                    <PenIdentity pen={p} />
-                    <span className="pen-statuses">
-                      {p.archived && (
-                        <span className="status status-neutral">Archived</span>
-                      )}
-                      <FillStatus entry={model.latest.get(p.id)} />
-                      {p.needsRefill && (
-                        <span className="status status-red">
-                          <Icon name="refill" /> Queued for refill
-                        </span>
-                      )}
-                    </span>
-                  </Action>
-                ))
+              ? pens.map((p) => {
+                  const fill = currentFill(p.id);
+                  return (
+                    <Action
+                      className="collection-row"
+                      key={p.id}
+                      aria-pressed={selected === p.id}
+                      onPress={() => setSelected(p.id)}
+                    >
+                      <div className="pen-row-content">
+                        <PenIdentity pen={p} />
+                        {fill.length > 0 && (
+                          <span className="pen-row-fill">
+                            <span className="visually-hidden">Current ink: </span>
+                            {fill.map((ink) => (
+                              <span className="pen-row-ink" key={ink.id}>
+                                <span
+                                  className="pen-row-swatch"
+                                  aria-hidden="true"
+                                  style={{ backgroundColor: getSwatch(ink)?.hex }}
+                                />
+                                {inkLabel(ink)}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </div>
+                      <span className="pen-statuses">
+                        {p.archived && (
+                          <span className="status status-neutral">Archived</span>
+                        )}
+                        <FillStatus entry={model.latest.get(p.id)} />
+                        {p.needsRefill && (
+                          <span className="status status-red">
+                            <Icon name="refill" /> Queued for refill
+                          </span>
+                        )}
+                      </span>
+                    </Action>
+                  );
+                })
               : inks.map((i) => (
                   <Action
                     className="collection-row"
@@ -279,8 +345,9 @@ export function CollectionView({
                   {query ? ` and “${query}”` : ""}.
                 </strong>
                 <Muted>
-                  Try another search or brand, turn off In use, or include
-                  archived items.
+                  {inkedOnly
+                    ? "Try another brand or turn off Currently inked to see all pens."
+                    : "Try a different search or clear the filters."}
                 </Muted>
                 <Action onPress={resetFilters}>Clear filters</Action>
               </div>
