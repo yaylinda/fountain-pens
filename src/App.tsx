@@ -180,14 +180,20 @@ const readView = () => {
 const readInkDetail = () =>
   new URLSearchParams(location.hash.split("?")[1] || "").get("ink") || "";
 
+const readInkedPens = () =>
+  readView() === "pens" &&
+  new URLSearchParams(location.hash.split("?")[1] || "").get("status") === "inked";
+
 export function App() {
   const { collection, model, loading, error, warning, retry } = useCollection();
   const [view, setView] = useState<View>(readView);
   const [inkDetail, setInkDetail] = useState(readInkDetail);
+  const [inkedPens, setInkedPens] = useState(readInkedPens);
   useEffect(() => {
     const navigate = () => {
       setView(readView());
       setInkDetail(readInkDetail());
+      setInkedPens(readInkedPens());
       setSelected(
         history.state?.paletteSelection || history.state?.selectedInk || "",
       );
@@ -371,9 +377,13 @@ export function App() {
             <div className="page-caption">
               {view === "desk" ? (
                 <>
-                  <span>
-                    <strong>{model.inked.length}</strong> inked pens
-                  </span>
+                  <a href="#pens?status=inked" className="inked-shortcut">
+                    <Icon name="ink" />
+                    <span>
+                      <strong>{model.inked.length}</strong> inked pens
+                    </span>
+                    <span aria-hidden="true">→</span>
+                  </a>
                   <span className="summary-secondary">
                     <strong>{currentInks.length}</strong> ink colors
                   </span>
@@ -425,6 +435,15 @@ export function App() {
               <CollectionView
                 key={view}
                 kind={view}
+                inkedOnly={inkedPens}
+                onInkedOnlyChange={(enabled) => {
+                  setInkedPens(enabled);
+                  history.replaceState(
+                    history.state,
+                    "",
+                    enabled ? "#pens?status=inked" : "#pens",
+                  );
+                }}
                 onRefill={(penId) => setDialog({ kind: "refill", penId })}
                 onHistory={(entry) => setDialog({ kind: "writing", entry })}
                 collection={collection}

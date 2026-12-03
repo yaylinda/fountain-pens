@@ -218,7 +218,10 @@ try {
       const expected = [...counts.keys()]
         .sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b))
         .slice(0, 5);
-      assert.deepEqual(labels, expected);
+      assert.deepEqual(
+        labels,
+        expected.map((brand) => kind === "Pens" ? brand + counts.get(brand) : brand),
+      );
       const positions = await chips.evaluateAll((els) =>
         els.map((el) => ({
           x: el.offsetLeft,
@@ -254,19 +257,18 @@ try {
       );
       await chips.first().click();
       const countWithBrand = await page.locator(".collection-row").count();
-      const inUseButton = page.getByRole("button", {
-        name: "In use",
-        exact: true,
-      });
+      const inUseName = kind === "Pens" ? "Currently inked" : "In use";
+      const inUseButton = page.getByRole("button", { name: inUseName, exact: true });
+      const selectedBrand = expected[0];
+      const selectedChip = page.getByRole("checkbox", { name: selectedBrand, exact: true });
       await inUseButton.click();
-      assert.equal(await chips.first().getAttribute("aria-checked"), "true");
+      assert.equal(await selectedChip.getAttribute("aria-checked"), "true");
       await inUseButton.click();
       assert.equal(
         await page.locator(".collection-row").count(),
         countWithBrand,
       );
       assert.equal(await chips.first().getAttribute("aria-checked"), "true");
-      await inUseButton.click();
       const more = page.getByRole("button", { name: /More brands/ });
       const reset = page
         .getByRole("button", { name: "Clear filters", exact: true })
@@ -303,11 +305,11 @@ try {
         .click();
       assert.equal(
         await page
-          .getByRole("button", { name: "In use", exact: true })
+          .getByRole("button", { name: inUseName, exact: true })
           .getAttribute("aria-pressed"),
         "false",
       );
-      await page.getByRole("button", { name: "In use", exact: true }).click();
+      await page.getByRole("button", { name: inUseName, exact: true }).click();
       const activeEvents = events.filter(
         (e) => e.inkIds.length && !pens.find((p) => p.id === e.penId).archived,
       );

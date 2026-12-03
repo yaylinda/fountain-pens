@@ -2044,7 +2044,7 @@ button[aria-pressed="true"] .status-neutral {
 }
 
 /* Filter accents echo the blue N in the header logo. */
-.collection-view {
+.desk-shell {
   --filter-blue: #1686ed;
   --filter-blue-border: #126fc4;
   --filter-blue-tint: #e0efff;
@@ -2069,7 +2069,7 @@ button[aria-pressed="true"] .status-neutral {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 32px;
+  min-height: 44px;
   padding: 3px 10px;
   border: 1px solid #d9d9de;
   border-radius: 16px;
@@ -2185,7 +2185,7 @@ button[aria-pressed="true"] .status-neutral {
 .brand-filter-tools .filter-reset {
   margin-left: auto;
 }
-.brand-filter-tools .filter-reset:disabled {
+.filter-reset:disabled {
   opacity: 0.4;
   cursor: default;
   text-decoration: none;
@@ -2281,4 +2281,49 @@ button[aria-pressed="true"] .status-neutral {
   .header-access button {
     padding-inline: 10px;
   }
+}
+
+/* The desk’s inked count opens the same filter used in the pen collection. */
+.inked-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--filter-blue-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.inked-shortcut .ui-icon {
+  width: 15px;
+  height: 15px;
+}
+.brand-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.pen-row-content {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.pen-row-fill {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: #575760;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.pen-row-ink {
+  display: inline;
+  overflow-wrap: anywhere;
+}
+.pen-row-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 5px;
+  border: 1px solid #8e8e96;
+  border-radius: 50%;
 }
