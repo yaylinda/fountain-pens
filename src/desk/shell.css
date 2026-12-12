@@ -2231,6 +2231,51 @@ button[aria-pressed="true"] .status-neutral {
   background: var(--filter-blue);
   justify-content: flex-end;
 }
+/* Browse a named ink set without typing it into search. */
+.ink-browse-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: end;
+  gap: 12px;
+}
+.ink-browse-controls > div {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.ink-browse-controls label {
+  font-size: 12px;
+  font-weight: 700;
+}
+.ink-browse-controls select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid #b8b8bf;
+  border-radius: 6px;
+  background: #fff;
+  color: #242426;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+.ink-row-content {
+  min-width: 0;
+  display: grid;
+  row-gap: 4px;
+}
+.ink-row-properties {
+  color: #57575f;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 510px) {
+  .ink-browse-controls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
 .archive-filter {
   display: inline-flex;
   align-items: center;

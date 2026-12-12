@@ -21,6 +21,7 @@ import { Icon } from "./Icon";
 import { useState } from "react";
 import { Input, Label, Text, XStack, YStack } from "tamagui";
 import {
+  byName,
   byPenName,
   deriveCollection,
   getSwatch,
@@ -36,6 +37,15 @@ import {
 import type { Ink, Pen } from "../models/types";
 import { getInkReference } from "../lib/inkReference";
 import { Action, Muted } from "./ui";
+
+const collectionKey = (ink: Ink) => JSON.stringify([ink.brand, ink.collection.trim()]);
+const inkName = (ink: Ink) => ink.name.replace(/^\[Day \d+\]\s*/i, "");
+const inkSorts = [
+  ["collection", "Collection / day"],
+  ["name-asc", "Ink name: A–Z"],
+  ["name-desc", "Ink name: Z–A"],
+] as const;
+type InkSort = (typeof inkSorts)[number][0];
 
 export function CollectionView({
   kind,
@@ -58,6 +68,8 @@ export function CollectionView({
 }) {
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("");
+  const [inkCollection, setInkCollection] = useState("");
+  const [inkSort, setInkSort] = useState<InkSort>("collection");
   const [showAllBrands, setShowAllBrands] = useState(false);
   const [selected, setSelected] = useState(detailId || "");
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -99,6 +111,8 @@ export function CollectionView({
   const resetFilters = () => {
     setQuery("");
     setBrand("");
+    setInkCollection("");
+    setInkSort("collection");
     setShowAllBrands(false);
     setIncludeArchived(false);
     setInUse?.(false);
@@ -109,7 +123,7 @@ export function CollectionView({
     <button
       type="button"
       className="filter-reset"
-      disabled={!(brand || query || includeArchived || inUse || needsInk)}
+      disabled={!(brand || query || includeArchived || inUse || needsInk || inkCollection || inkSort !== "collection")}
       onClick={resetFilters}
     >
       Clear filters
@@ -130,15 +144,33 @@ export function CollectionView({
           ...currentFill(p.id).map(inkLabel),
         ),
     );
-  const inks = [...collection.inks]
-    .sort((a, b) => inkLabel(a).localeCompare(inkLabel(b)))
+  const editions = new Map<string, Ink>();
+  if (kind === "inks") {
+    for (const ink of collection.inks) {
+      if (ink.collection.trim() && (!brand || ink.brand === brand)) {
+        editions.set(collectionKey(ink), ink);
+      }
+    }
+  }
+  const editionOptions = [...editions].sort(([, a], [, b]) =>
+    byName(a.brand, b.brand) || byName(a.collection, b.collection),
+  );
+  const inks = kind === "inks" ? collection.inks
     .filter(
       (i) =>
-        (includeArchived || !i.archived) &&
+        available(i) &&
         (!brand || i.brand === brand) &&
+        (!inkCollection || collectionKey(i) === inkCollection) &&
         (!inUse || model.currentPens(i.id).length > 0) &&
-        matches(query, inkLabel(i), i.collection, i.details),
-    );
+        matches(query, inkLabel(i), i.collection, i.details, ...(i.reference?.properties ?? [])),
+    )
+    .sort((a, b) => {
+      const alphabetic = byName(inkName(a), inkName(b));
+      const byEdition = byName(a.brand, b.brand) || byName(a.collection, b.collection);
+      return inkSort === "collection"
+        ? byEdition || byName(a.name, b.name)
+        : (inkSort === "name-desc" ? -alphabetic : alphabetic) || byEdition;
+    }) : [];
   const pen = kind === "pens" ? model.penById.get(selected) : undefined;
   const ink = kind === "inks" ? model.inkById.get(selected) : undefined;
   const item = pen || ink;
@@ -223,7 +255,11 @@ export function CollectionView({
                   aria-checked={brand === name}
                   aria-description={kind === "pens" ? `${brandCounts.get(name)} matching pens` : undefined}
                   onClick={() => {
-                    setBrand(name === brand ? "" : name);
+                    const nextBrand = name === brand ? "" : name;
+                    setBrand(nextBrand);
+                    if (nextBrand && editions.get(inkCollection)?.brand !== nextBrand) {
+                      setInkCollection("");
+                    }
                     setSelected("");
                   }}
                 >
@@ -256,6 +292,43 @@ export function CollectionView({
               </div>
             )}
           </div>
+          {kind === "inks" && (
+            <div className="ink-browse-controls">
+              <div>
+                <label htmlFor="ink-collection-filter">Collection</label>
+                <select
+                  id="ink-collection-filter"
+                  value={inkCollection}
+                  onChange={(event) => {
+                    setInkCollection(event.target.value);
+                    setSelected("");
+                  }}
+                >
+                  <option value="">All collections</option>
+                  {editionOptions.map(([key, ink]) => (
+                    <option key={key} value={key}>
+                      {brand ? ink.collection : `${ink.brand} · ${ink.collection}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="ink-sort">Sort by</label>
+                <select
+                  id="ink-sort"
+                  value={inkSort}
+                  onChange={(event) => {
+                    const sort = inkSorts.find(([key]) => key === event.target.value);
+                    if (sort) setInkSort(sort[0]);
+                  }}
+                >
+                  {inkSorts.map(([key, label]) => (
+                    <option key={key} value={key}>{label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
           <XStack
             className="collection-filter-summary"
             justifyContent="space-between"
@@ -335,7 +408,14 @@ export function CollectionView({
                         backgroundColor: getSwatch(i)?.hex || "#e2e2e5",
                       }}
                     />
-                    <InkIdentity ink={i} />
+                    <span className="ink-row-content">
+                      <InkIdentity ink={i} />
+                      {i.reference?.properties.length ? (
+                        <span className="ink-row-properties">
+                          {i.reference.properties.join(" · ")}
+                        </span>
+                      ) : null}
+                    </span>
                   </Action>
                 ))}
             {!(kind === "pens" ? pens.length : inks.length) && (
